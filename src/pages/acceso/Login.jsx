@@ -29,8 +29,9 @@ export default function Login() {
   const [show, setShow] = useState(false);
 
   // Formulario de ingreso: valida, inicia sesión y vuelve a la página que se intentaba abrir.
+  // En el backend real se entra con el nombre de usuario; en modo de prueba, con el correo.
   const form = useForm({ email: '', password: '' },
-    { email: [rules.required, rules.email], password: [rules.required] },
+    { email: [rules.required], password: [rules.required] },
     async ({ email, password }) => {
       await login(email.trim(), password);
       navigate(location.state?.from?.pathname || '/', { replace: true });
@@ -53,9 +54,9 @@ export default function Login() {
       <section className="login__panel">
         <form className="login__form" onSubmit={form.handleSubmit} noValidate>
           <h1 className="login__title">Iniciar sesión</h1>
-          <p className="login__lead">Usa el correo con el que te registró el administrador.</p>
+          <p className="login__lead">{USE_MOCK ? 'Usa el correo con el que te registró el administrador.' : 'Usa el usuario que te asignó el administrador.'}</p>
 
-          <Input label="Correo" type="email" autoComplete="username" required {...form.bind('email')} />
+          <Input label={USE_MOCK ? 'Correo' : 'Usuario'} autoComplete="username" required {...form.bind('email')} />
           <Input label="Contraseña" type={show ? 'text' : 'password'} autoComplete="current-password" required
             {...form.bind('password')}
             suffix={<button type="button" className="input-icon-btn" onClick={() => setShow((s) => !s)} aria-label={show ? 'Ocultar contraseña' : 'Mostrar contraseña'}>

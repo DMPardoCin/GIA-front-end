@@ -13,10 +13,12 @@ import {
   comprasService, herramientasService, materialesService, proveedoresService, solicitudesService,
 } from '../../services/index.js';
 import { formatDate, normalize, todayISO } from '../../utils/format.js';
+import { TIPOS_HERRAMIENTA, TIPOS_MATERIAL, toOptions } from '../../config/catalogos.js';
 
 const NUEVO = 'nuevo';
 const TIPOS = [{ value: 'Material', label: 'Material' }, { value: 'Herramienta', label: 'Herramienta' }];
-const newLine = (over = {}) => ({ key: Math.random(), tipo: 'Material', ref: '', nombre: '', categoria: '', cantidad: '', ...over });
+const CATEGORIAS = { Material: toOptions(TIPOS_MATERIAL), Herramienta: toOptions(TIPOS_HERRAMIENTA) };
+const newLine = (over = {}) => ({ key: Math.random(), tipo: 'Material', ref: '', nombre: '', categoria: '', cantidad: '', precio: '', ...over });
 
 // Caso de uso "Registrar compra de material o herramienta".
 // Incluye "Registro de material o herramienta en el inventario": por cada artículo
@@ -89,7 +91,8 @@ export default function CompraModal({ open, solicitudId, onClose, onSaved }) {
     lines.forEach((l, i) => {
       if (!l.ref) errs[`${i}.ref`] = 'Elige un artículo.';
       if (l.ref === NUEVO && !l.nombre.trim()) errs[`${i}.nombre`] = 'Escribe el nombre.';
-      if (l.ref === NUEVO && !l.categoria.trim()) errs[`${i}.categoria`] = 'Escribe la categoría.';
+      if (l.ref === NUEVO && !l.categoria) errs[`${i}.categoria`] = 'Elige la categoría.';
+      if (l.precio === '' || !(Number(l.precio) >= 0)) errs[`${i}.precio`] = 'Precio mayor o igual a cero.';
       if (!(Number(l.cantidad) > 0) || !Number.isInteger(Number(l.cantidad))) errs[`${i}.cantidad`] = 'Entero mayor que cero.';
       const n = normalize(nombreDe(l));
       if (n && seen.has(n)) errs[`${i}.ref`] = 'Este artículo ya está en la compra.';
@@ -110,7 +113,8 @@ export default function CompraModal({ open, solicitudId, onClose, onSaved }) {
           tipo: l.tipo,
           nombre: nombreDe(l),
           cantidad: Number(l.cantidad),
-          ...(l.ref === NUEVO ? { categoria: l.categoria.trim() } : {}),
+          precio: Number(l.precio),
+          ...(l.ref === NUEVO ? { categoria: l.categoria } : {}),
         })),
       });
       toast.success(`Compra #${c.id} registrada. El inventario se actualizó.`);
@@ -154,19 +158,21 @@ export default function CompraModal({ open, solicitudId, onClose, onSaved }) {
             <div className="lines">
               {lines.map((l, i) => (
                 <div key={l.key} className="line line--compra">
-                  <Select label="Tipo" options={TIPOS} value={l.tipo} onChange={(e) => setLine(i, { tipo: e.target.value, ref: '' })} />
+                  <Select label="Tipo" options={TIPOS} value={l.tipo} onChange={(e) => setLine(i, { tipo: e.target.value, ref: '', categoria: '' })} />
                   <Select label="Artículo" placeholder="Elige un artículo" error={errors[`${i}.ref`]}
                     options={[...inventario(l.tipo).map((x) => ({ value: String(x.id), label: `${x.nombre} (hay ${x.cantidad})` })), { value: NUEVO, label: '+ Registrar artículo nuevo' }]}
                     value={l.ref} onChange={(e) => setLine(i, { ref: e.target.value })} />
                   <Input label="Cantidad" type="number" min="1" step="1" inputMode="numeric" value={l.cantidad}
                     onChange={(e) => setLine(i, { cantidad: e.target.value })} error={errors[`${i}.cantidad`]} />
+                  <Input label="Precio unitario" type="number" min="0" step="100" inputMode="decimal" suffix="COP" value={l.precio}
+                    onChange={(e) => setLine(i, { precio: e.target.value })} error={errors[`${i}.precio`]} />
                   <Button type="button" variant="ghost" icon={Trash2} aria-label="Quitar artículo" className="line__remove"
                     onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} />
                   {l.ref === NUEVO && (
                     <div className="line__nuevo">
                       <Input label={`Nombre del ${l.tipo === 'Material' ? 'material' : 'herramienta'} nuevo`} value={l.nombre}
                         onChange={(e) => setLine(i, { nombre: e.target.value })} error={errors[`${i}.nombre`]} />
-                      <Input label="Categoría" placeholder={l.tipo === 'Material' ? 'Metal, Acabado, Herrajes…' : 'Eléctrica, Manual…'} value={l.categoria}
+                      <Select label="Categoría" placeholder="Elige la categoría" options={CATEGORIAS[l.tipo]} value={l.categoria}
                         onChange={(e) => setLine(i, { categoria: e.target.value })} error={errors[`${i}.categoria`]} />
                     </div>
                   )}

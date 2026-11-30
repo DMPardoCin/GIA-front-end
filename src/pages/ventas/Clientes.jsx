@@ -16,6 +16,7 @@ export default function Clientes() {
   const [editing, setEditing] = useState(null);
   const columns = [
     { key: 'nombre', header: 'Cliente', className: 'td-strong' },
+    { key: 'identificacion', header: 'Identificación', render: (r) => r.identificacion || <span className="muted">—</span> },
     { key: 'email', header: 'Correo', render: (r) => r.email || <span className="muted">—</span> },
     { key: 'telefono', header: 'Teléfono', render: (r) => r.telefono || <span className="muted">—</span> },
     { key: 'compras', header: 'Compras', align: 'right', render: (r) => <span className="num">{r.compras}</span> },
@@ -28,7 +29,8 @@ export default function Clientes() {
       <DataTable columns={columns} rows={data} loading={loading} error={error} onRetry={reload}
         searchPlaceholder="Buscar cliente" initialSort={{ key: 'nombre', dir: 'asc' }} emptyTitle="No hay clientes registrados" />
       <ContactoForm entidad="cliente" registro={editing} onClose={() => setEditing(null)} onSaved={reload}
-        save={(id, d) => (id ? clientesService.update(id, d) : clientesService.create(d))} />
+        save={(id, d) => (id ? clientesService.update(id, d) : clientesService.create(d))}
+        docField={{ name: 'identificacion', label: 'Identificación (cédula o NIT)' }} />
     </>
   );
 }

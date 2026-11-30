@@ -11,6 +11,7 @@ import { useToast } from '../../context/ToastContext.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { rules } from '../../utils/validators.js';
 import { ROLE_LABELS, ROLES } from '../../config/roles.js';
+import { CARGOS, toOptions } from '../../config/catalogos.js';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import DataTable from '../../components/ui/DataTable.jsx';
 import Button from '../../components/ui/Button.jsx';
@@ -32,12 +33,15 @@ export default function EmpleadosPage({ canCreate, canEdit, canDelete, canAssign
 
   const columns = [
     { key: 'nombre', header: 'Nombre', className: 'td-strong' },
+    { key: 'cedula', header: 'Cédula', render: (r) => r.cedula || <span className="muted">—</span> },
     { key: 'cargo', header: 'Cargo' },
     { key: 'email', header: 'Correo' },
     { key: 'telefono', header: 'Teléfono', render: (r) => r.telefono || <span className="muted">—</span> },
     ...(canAssignRole ? [{
-      key: 'rol', header: 'Acceso', searchValue: (r) => ROLE_LABELS[r.rol] || 'sin acceso',
-      render: (r) => (r.rol ? <Badge tone="info">{ROLE_LABELS[r.rol]}</Badge> : <span className="muted">Sin acceso</span>),
+      key: 'rol', header: 'Acceso', searchValue: (r) => `${ROLE_LABELS[r.rol] || ''} ${r.tiene_acceso ? r.username : 'sin acceso'}`,
+      render: (r) => (r.tiene_acceso
+        ? <span><Badge tone="info">{ROLE_LABELS[r.rol] || r.rol}</Badge> <span className="muted small">{r.username}</span></span>
+        : <span className="muted">Sin acceso{r.rol ? ` · ${ROLE_LABELS[r.rol] || r.rol}` : ''}</span>),
     }] : []),
     ...(canEdit || canDelete ? [{
       key: 'acciones', header: '', actions: true, align: 'right',
@@ -66,23 +70,38 @@ export default function EmpleadosPage({ canCreate, canEdit, canDelete, canAssign
   );
 }
 
-// Opciones del selector de rol, incluida la de no tener acceso.
-const ROL_OPTIONS = [{ value: '', label: 'Sin acceso al sistema' }, ...Object.values(ROLES).map((r) => ({ value: r, label: ROLE_LABELS[r] }))];
-const empty = { nombre: '', cargo: '', email: '', telefono: '', rol: '', password: '' };
+const ROL_OPTIONS = Object.values(ROLES).map((r) => ({ value: r, label: ROLE_LABELS[r] }));
+const CARGO_OPTIONS = toOptions(CARGOS);
+const PASSWORD_MIN = 8; // mínimo que exige el backend
+const empty = { nombre: '', cedula: '', cargo: '', email: '', telefono: '', rol: '', acceso: false, username: '', password: '' };
+const sinEspacios = (v) => (v && /\s/.test(v) ? 'No puede tener espacios.' : null);
 
-// Formulario para crear o modificar un empleado. Rol y contraseña solo los ve el administrador.
+// Formulario para crear o modificar un empleado.
+// El rol es obligatorio para todo empleado (regla del backend). El acceso a GIA
+// (usuario y contraseña) solo lo gestiona el administrador (RN02).
 function EmpleadoForm({ empleado, canAssignRole, onClose, onSaved }) {
   const toast = useToast();
   const isNew = empleado === 'new';
+  const teniaAcceso = !isNew && !!empleado?.tiene_acceso;
+  const showRol = canAssignRole || isNew;
   const form = useForm(empty, (v) => ({
-    nombre: [rules.required], cargo: [rules.required], email: [rules.required, rules.email], telefono: [rules.phone],
-    password: canAssignRole && v.rol && isNew ? [rules.required, rules.minLength(6)] : [rules.minLength(6)],
+    nombre: [rules.required], cedula: [rules.required], cargo: [rules.required],
+    email: [rules.required, rules.email], telefono: [rules.required, rules.phone],
+    rol: showRol ? [rules.required] : [],
+    username: canAssignRole && v.acceso ? [rules.required, sinEspacios] : [],
+    password: canAssignRole && v.acceso && !teniaAcceso ? [rules.required, rules.minLength(PASSWORD_MIN)] : [rules.minLength(PASSWORD_MIN)],
   }), async (v) => {
-    const payload = { nombre: v.nombre.trim(), cargo: v.cargo.trim(), email: v.email.trim(), telefono: v.telefono.trim() || null };
-    // Solo el administrador envía rol y contraseña (RN02).
+    const payload = {
+      nombre: v.nombre.trim(), cedula: v.cedula.trim(), cargo: v.cargo, email: v.email.trim(), telefono: v.telefono.trim(),
+    };
+    if (showRol) payload.rol = v.rol;
+    // Solo el administrador envía el acceso (RN02).
     if (canAssignRole) {
-      payload.rol = v.rol || null;
-      if (v.rol && v.password) payload.password = v.password;
+      payload.acceso = !!v.acceso;
+      if (v.acceso) {
+        payload.username = v.username.trim();
+        if (v.password) payload.password = v.password;
+      }
     }
     const e = isNew ? await empleadosService.create(payload) : await empleadosService.update(empleado.id, payload);
     toast.success(isNew ? `${e.nombre} registrado.` : `Datos de ${e.nombre} actualizados.`);
@@ -93,9 +112,19 @@ function EmpleadoForm({ empleado, canAssignRole, onClose, onSaved }) {
   useEffect(() => {
     if (!empleado) return;
     form.setErrors({});
-    form.setValues(isNew ? empty : { ...empty, ...empleado, telefono: empleado.telefono || '', rol: empleado.rol || '' });
+    form.setValues(isNew ? empty : {
+      ...empty,
+      nombre: empleado.nombre || '', cedula: empleado.cedula || '', cargo: empleado.cargo_codigo || '',
+      email: empleado.email || '', telefono: empleado.telefono || '', rol: empleado.rol || '',
+      acceso: !!empleado.tiene_acceso, username: empleado.username || '',
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [empleado]);
+
+  // Al activar el acceso, se propone el correo como nombre de usuario.
+  const toggleAcceso = (checked) => {
+    form.setValues((x) => ({ ...x, acceso: checked, username: x.username || (checked ? x.email.trim() : '') }));
+  };
 
   return (
     <Modal open={!!empleado} onClose={onClose} title={isNew ? 'Crear empleado' : 'Modificar empleado'}
@@ -103,21 +132,30 @@ function EmpleadoForm({ empleado, canAssignRole, onClose, onSaved }) {
       <form id="empleado-form" onSubmit={form.handleSubmit} noValidate>
         <div className="grid-2">
           <Input label="Nombre completo" required className="span-2" {...form.bind('nombre')} />
-          <Input label="Cargo" required placeholder="Soldador, Ensamblador…" {...form.bind('cargo')} />
-          <Input label="Teléfono" inputMode="tel" {...form.bind('telefono')} />
-          <Input label="Correo" type="email" required className="span-2" {...form.bind('email')} />
+          <Input label="Cédula" required inputMode="numeric" {...form.bind('cedula')} />
+          <Select label="Cargo" required placeholder="Elige un cargo" options={CARGO_OPTIONS} {...form.bind('cargo')} />
+          <Input label="Teléfono" inputMode="tel" required {...form.bind('telefono')} />
+          <Input label="Correo" type="email" required {...form.bind('email')} />
+          {showRol && (
+            <Select label="Rol" required placeholder="Elige un rol" options={ROL_OPTIONS} className="span-2"
+              hint={canAssignRole ? 'Define qué módulo ve el empleado si tiene acceso a GIA.' : 'El acceso a GIA lo habilita el administrador.'}
+              {...form.bind('rol')} />
+          )}
         </div>
         {canAssignRole && (
           <fieldset className="form-section">
             <legend>Acceso a GIA</legend>
-            <p className="form-section__hint">Cada usuario tiene un solo rol y solo ve el módulo de ese rol.</p>
-            <div className="grid-2">
-              <Select label="Rol" options={ROL_OPTIONS} {...form.bind('rol')} />
-              {form.values.rol && (
-                <Input label={isNew || !empleado?.rol ? 'Contraseña inicial' : 'Nueva contraseña'} type="password" autoComplete="new-password"
-                  required={isNew || !empleado?.rol} hint={!isNew && empleado?.rol ? 'Déjala en blanco para no cambiarla.' : 'Mínimo 6 caracteres.'} {...form.bind('password')} />
-              )}
-            </div>
+            <label className="check">
+              <input type="checkbox" checked={!!form.values.acceso} onChange={(e) => toggleAcceso(e.target.checked)} />
+              <span>Puede iniciar sesión con su rol{teniaAcceso && !form.values.acceso ? <span className="muted"> · se eliminará su usuario</span> : null}</span>
+            </label>
+            {form.values.acceso && (
+              <div className="grid-2">
+                <Input label="Usuario" required autoComplete="off" hint="Con este nombre inicia sesión." {...form.bind('username')} />
+                <Input label={teniaAcceso ? 'Nueva contraseña' : 'Contraseña inicial'} type="password" autoComplete="new-password"
+                  required={!teniaAcceso} hint={teniaAcceso ? 'Déjala en blanco para no cambiarla.' : `Mínimo ${PASSWORD_MIN} caracteres.`} {...form.bind('password')} />
+              </div>
+            )}
           </fieldset>
         )}
         {form.formError && <p className="alert alert--error" role="alert">{form.formError}</p>}

@@ -1,5 +1,6 @@
 // Cajas fuertes fabricadas: listar, registrar y modificar.
-// Al registrar una caja muestra qué materiales se descontarán y bloquea si falta stock (RF07, RF12).
+// Al registrar una caja muestra los materiales que requiere su modelo y bloquea si falta stock (RF12).
+// El serial lo genera la base de datos y toda caja nueva inicia "En producción" (RN09).
 
 import { useEffect, useMemo, useState } from 'react';
 import { Pencil, Plus } from 'lucide-react';
@@ -48,7 +49,7 @@ export default function CajasFuertes() {
   return (
     <>
       <PageHeader title="Cajas fuertes"
-        description="Unidades fabricadas. Al registrar una caja se descuentan del inventario los materiales de su modelo."
+        description="Unidades fabricadas. Toda caja nueva inicia en producción y recibe su serial automáticamente."
         actions={<Button icon={Plus} onClick={() => setForm('new')}>Registrar caja fuerte</Button>} />
       <DataTable columns={columns} rows={data ? rows : null} rowKey="serial" loading={loading} error={error} onRetry={reload}
         searchPlaceholder="Buscar por serial, modelo o encargado" initialSort={{ key: 'serial', dir: 'asc' }}
@@ -76,12 +77,12 @@ function CajaForm({ caja, onClose, onSaved }) {
   const [encargados, setEncargados] = useState([]);
 
   const form = useForm({ serial: '', referencia: '', precio: '', estado: 'En producción', observaciones: '' },
-    { serial: isNew ? [rules.required] : [], referencia: isNew ? [rules.required] : [], precio: [rules.required, rules.nonNegative] },
+    { referencia: isNew ? [rules.required] : [], precio: [rules.required, rules.nonNegative] },
     async (v) => {
       const base = { precio: Number(v.precio), observaciones: v.observaciones.trim() || null, encargados: encargados.map(Number) };
       if (isNew) {
-        const c = await cajasService.create({ serial: v.serial.trim().toUpperCase(), referencia: v.referencia, estado: v.estado, ...base });
-        toast.success(`Caja ${c.serial} registrada. Se descontaron sus materiales del inventario.`);
+        const c = await cajasService.create({ referencia: v.referencia, ...base });
+        toast.success(`Caja ${c.serial} registrada en producción.`);
       } else {
         const c = await cajasService.update(caja.serial, { ...base, ...(vendida ? {} : { estado: v.estado }) });
         toast.success(`Caja ${c.serial} actualizada.`);
@@ -129,18 +130,22 @@ function CajaForm({ caja, onClose, onSaved }) {
       {!cat ? <Loading /> : (
         <form id="caja-form" onSubmit={form.handleSubmit} noValidate>
           <div className="grid-2">
-            <Input label="Serial" required placeholder="SN-0008" disabled={!isNew} {...form.bind('serial')} hint={isNew ? 'Identificador único de la unidad.' : undefined} />
+            {!isNew && <Input label="Serial" disabled {...form.bind('serial')} />}
             <Select label="Modelo" required placeholder="Elige un modelo" disabled={!isNew}
               options={cat.modelos.map((m) => ({ value: m.referencia, label: `${m.referencia} · ${m.descripcion || ''}` }))} {...form.bind('referencia')} />
             <Input label="Precio de venta" type="number" min="0" step="1000" required suffix="COP" {...form.bind('precio')} />
-            <Select label="Estado" required disabled={vendida}
-              options={(vendida ? ESTADOS : ESTADOS_EDITABLES).map((e) => ({ value: e, label: e }))}
-              hint={vendida ? undefined : 'El estado "Vendida" se asigna al registrar la venta.'} {...form.bind('estado')} />
+            {isNew ? (
+              <Input label="Estado" value="En producción" disabled hint="El serial se genera al registrar la caja." />
+            ) : (
+              <Select label="Estado" required disabled={vendida}
+                options={(vendida ? ESTADOS : ESTADOS_EDITABLES).map((e) => ({ value: e, label: e }))}
+                hint={vendida ? undefined : 'El estado "Vendida" se asigna al registrar la venta.'} {...form.bind('estado')} />
+            )}
           </div>
 
           {receta && (
             <div className={`stock-check ${sinStock ? 'stock-check--bad' : ''}`}>
-              <p className="stock-check__title">{sinStock ? 'No hay stock suficiente para fabricar esta caja' : 'Materiales que se descontarán del inventario'}</p>
+              <p className="stock-check__title">{sinStock ? 'No hay stock suficiente para fabricar esta caja' : 'Materiales que requiere este modelo'}</p>
               {receta.length ? (
                 <ul className="kv-list">
                   {receta.map((r) => (

@@ -22,7 +22,7 @@ export default function Perfil() {
       email: [rules.required, rules.email],
       telefono: [rules.phone],
       password_actual: v.password_nueva ? [rules.required] : [],
-      password_nueva: [rules.minLength(6)],
+      password_nueva: [rules.minLength(8)],
       password_confirmar: [(c) => (v.password_nueva && c !== v.password_nueva ? 'Las contraseñas no coinciden.' : null)],
     }),
     async (v) => {
@@ -45,7 +45,7 @@ export default function Perfil() {
           <div className="grid-2">
             <Input label="Nombre completo" required {...form.bind('nombre')} />
             <Input label="Teléfono" inputMode="tel" {...form.bind('telefono')} />
-            <Input label="Correo" type="email" required className="span-2" {...form.bind('email')} hint="Es el usuario con el que inicias sesión." />
+            <Input label="Correo" type="email" required className="span-2" {...form.bind('email')} hint={user.username ? `Inicias sesión con el usuario ${user.username}.` : undefined} />
           </div>
         </fieldset>
         <fieldset className="form-section">

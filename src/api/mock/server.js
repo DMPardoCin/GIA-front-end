@@ -193,8 +193,10 @@ const routes = [
     .filter((c) => !query.referencia || c.referencia === query.referencia)
     .map(cajaView)],
   ['POST', '/cajas-fuertes', [R.PROD], ({ body }) => {
-    required(body, ['serial', 'precio', 'referencia']);
-    const serial = String(body.serial).trim().toUpperCase();
+    required(body, ['precio', 'referencia']);
+    // Igual que el backend real: si no llega serial, se genera el siguiente SN-XXXX.
+    const siguiente = Math.max(0, ...db.cajas.map((c) => Number(String(c.serial).replace(/\D/g, '')) || 0)) + 1;
+    const serial = body.serial ? String(body.serial).trim().toUpperCase() : `SN-${String(siguiente).padStart(4, '0')}`;
     if (db.cajas.some((c) => c.serial === serial)) fail(409, 'Ya existe una caja fuerte con ese serial (RN08).', { serial: 'Serial repetido.' });
     const modelo = find(db.modelos, (m) => m.referencia === body.referencia, 'El modelo no existe.');
     const precio = Number(body.precio);

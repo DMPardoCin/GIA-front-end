@@ -61,6 +61,10 @@ const DEFAULT_MESSAGES = {
   500: 'El servidor tuvo un error. Intenta de nuevo.',
 };
 
+// Rutas de inicio de sesión: un 401 ahí significa credenciales incorrectas, no sesión expirada.
+const LOGIN_PATHS = ['/auth/login', '/usuario/login'];
+const isLogin = (path) => LOGIN_PATHS.includes(path);
+
 // Función central: hace la petición y devuelve los datos o lanza un ApiError.
 async function request(method, path, { body, params } = {}) {
   const token = tokenStore.get();
@@ -70,7 +74,7 @@ async function request(method, path, { body, params } = {}) {
     try {
       return await mockRequest(method, path, { body, params, token });
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401 && path !== '/auth/login') onUnauthorized();
+      if (err instanceof ApiError && err.status === 401 && !isLogin(path)) onUnauthorized();
       throw err;
     }
   }
@@ -99,7 +103,7 @@ async function request(method, path, { body, params } = {}) {
 
   // Cualquier código de error se convierte en un ApiError con su mensaje.
   if (!response.ok) {
-    if (response.status === 401 && path !== '/auth/login') onUnauthorized();
+    if (response.status === 401 && !isLogin(path)) onUnauthorized();
     const message = data?.message || DEFAULT_MESSAGES[response.status] || DEFAULT_MESSAGES[500];
     throw new ApiError(response.status, message, data?.errors);
   }
@@ -110,7 +114,7 @@ async function request(method, path, { body, params } = {}) {
 export const api = {
   get: (path, params) => request('GET', path, { params }),
   post: (path, body) => request('POST', path, { body }),
-  put: (path, body) => request('PUT', path, { body }),
+  put: (path, body, params) => request('PUT', path, { body, params }),
   patch: (path, body) => request('PATCH', path, { body }),
   del: (path) => request('DELETE', path),
 };

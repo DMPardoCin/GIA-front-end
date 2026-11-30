@@ -9,6 +9,11 @@ import { useForm } from '../../hooks/useForm.js';
 import { useToast } from '../../context/ToastContext.jsx';
 import { rules } from '../../utils/validators.js';
 import { formatNumber } from '../../utils/format.js';
+import { USE_MOCK } from '../../api/client.js';
+
+// La base de datos real exige referencias con formato MOD-000.
+const REF_EJEMPLO = USE_MOCK ? 'CF-600' : 'MOD-003';
+const formatoReferencia = (v) => (!USE_MOCK && v && !/^MOD-\d{3}$/i.test(v.trim()) ? 'Usa el formato MOD-000, por ejemplo MOD-003.' : null);
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import DataTable from '../../components/ui/DataTable.jsx';
 import Button from '../../components/ui/Button.jsx';
@@ -118,7 +123,8 @@ function ModeloForm({ modelo, onClose, onSaved }) {
   const [lineErrors, setLineErrors] = useState({});
 
   const form = useForm(emptyModelo, {
-    referencia: isNew ? [rules.required] : [],
+    referencia: isNew ? [rules.required, formatoReferencia] : [],
+    descripcion: [rules.required],
     capacidad: [rules.required, rules.positive], peso: [rules.required, rules.positive],
     alto: [rules.required, rules.positive], ancho: [rules.required, rules.positive],
   }, async (v) => {
@@ -173,8 +179,8 @@ function ModeloForm({ modelo, onClose, onSaved }) {
       {!cat ? <Loading /> : (
         <form id="modelo-form" onSubmit={form.handleSubmit} noValidate>
           <div className="grid-4">
-            <Input label="Referencia" required placeholder="CF-600" disabled={!isNew} {...form.bind('referencia')} hint={isNew ? 'Código único del modelo.' : 'La referencia no se puede cambiar.'} />
-            <Textarea label="Descripción" className="span-3" rows={2} {...form.bind('descripcion')} />
+            <Input label="Referencia" required placeholder={REF_EJEMPLO} disabled={!isNew} {...form.bind('referencia')} hint={isNew ? `Código único del modelo, como ${REF_EJEMPLO}.` : 'La referencia no se puede cambiar.'} />
+            <Textarea label="Descripción" required className="span-3" rows={2} {...form.bind('descripcion')} />
             <Input label="Alto" type="number" min="0" step="0.01" required suffix="cm" {...form.bind('alto')} />
             <Input label="Ancho" type="number" min="0" step="0.01" required suffix="cm" {...form.bind('ancho')} />
             <Input label="Capacidad" type="number" min="0" step="0.01" required suffix="L" {...form.bind('capacidad')} />
